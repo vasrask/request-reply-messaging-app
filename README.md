@@ -31,23 +31,54 @@ Multiple clients can create accounts, send messages to each other, and retrieve 
 
 ## Building and Running the Application
 
-###  2. Compile the Source Code
+### Linux Quick Start
+
+Start the server in one terminal. The port defaults to `5000`:
+
+```
+chmod +x scripts/run.sh
+./scripts/run.sh server [port]
+```
+
+In another terminal, run a client. Use `127.0.0.1` when the server is on the same machine; otherwise use the server machine's IP address:
+
+```
+./scripts/run.sh client <server_ip> <port> <function_id> <arg> [arg...]
+./scripts/run.sh client 127.0.0.1 5000 1 vasrask
+```
+
+Example:
+
+```
+./scripts/run.sh client 127.0.0.1 5000 1 thens
+./scripts/run.sh client 127.0.0.1 5000 3 <vasrask_token> thens "Hello from Ubuntu"
+```
+
+The server runs in the foreground; stop it with `Ctrl+C`. The launcher compiles the source into `out/` before each run. Set `JAVA`, `JAVAC`, or `BUILD_DIR` in the environment to select alternate Java commands or a build directory.
+
+### Manual Build and Run
+
+Compile the source code:
+
 ```
 javac -d out src/*.java
 ```
 
-### 2. Create Executable JAR Files
+Create executable JAR files:
 
 ```
 jar cfm Server.jar manifests/ServerManifest.txt -C out .
 jar cfm Client.jar manifests/ClientManifest.txt -C out .
 ```
-### 3. Run the Server
-The server listens on the specified port:
+
+Run the server:
+
 ```
 java -jar Server.jar <port>
 ```
-### 4. Run the Client
+
+Run a client:
+
 ```
 java -jar Client.jar <server_ip> <port> <FN_ID> <args>
 ```
