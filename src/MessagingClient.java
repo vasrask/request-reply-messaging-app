@@ -1,37 +1,33 @@
-import java.io.BufferedReader;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.PrintWriter;
 import java.net.Socket;
+import java.util.concurrent.atomic.AtomicLong;
 
-public class MessagingClient {
-    private Socket socket;
-    private PrintWriter out;
-    private BufferedReader in;
+public class MessagingClient implements AutoCloseable {
+    private static final AtomicLong NEXT_REQUEST_ID = new AtomicLong(1);
+    private final Socket socket;
+    private final DataOutputStream out;
+    private final DataInputStream in;
 
-    public MessagingClient(String serverIp, int serverPort) {
-        try {
-            this.socket = new Socket(serverIp, serverPort);
-            this.out = new PrintWriter(socket.getOutputStream(), true);
-            this.in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
+    public MessagingClient(String serverIp, int serverPort) throws IOException {
+        this.socket = new Socket(serverIp, serverPort);
+        this.out = new DataOutputStream(socket.getOutputStream());
+        this.in = new DataInputStream(socket.getInputStream());
     }
 
-    public void runFunction(int functionId, String[] functionArgs) {
-        try {
-            out.print(functionId + " ");
-
-            for (String arg : functionArgs) {
-                out.print(arg + " ");
-            }
-            out.println();
-            String response = in.readLine();
-            processResponse(response, functionId);
-        } catch (IOException e) {
-            e.printStackTrace();
+    public void runFunction(int functionId, String[] functionArgs) throws IOException {
+        long requestId = NEXT_REQUEST_ID.getAndIncrement();
+        Protocol.writeRequest(out, requestId, functionId, functionArgs);
+        Protocol.Response response = Protocol.readResponse(in);
+        if (response.getRequestId() != requestId) {
+            throw new IOException("Response request ID does not match");
         }
+        if (response.getType() == Protocol.MessageType.ERROR) {
+            System.out.println("Request error: " + response.getPayload());
+            return;
+        }
+        processResponse(response.getPayload(), functionId);
     }
 
     private void processResponse(String response, int functionId) {
@@ -124,15 +120,10 @@ public class MessagingClient {
 
     public void close() {
         try {
-            out.close();
-            in.close();
             socket.close();
         } catch (IOException e) {
-            e.printStackTrace();
+            System.err.println("Unable to close connection: " + e.getMessage());
         }
-    }
-    public static void main(String[] args,String serverIp, int serverPort) {
-        MessagingClient client = new MessagingClient(serverIp, serverPort);
     }
 }
 

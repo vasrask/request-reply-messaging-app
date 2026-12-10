@@ -2,11 +2,10 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class MessagingServer {
     private ArrayList<Account> accounts = new ArrayList<>();
-
-    private ArrayList<Integer> authTokens = new ArrayList<>();
 
     public MessagingServer(int port) {
         this.accounts = new ArrayList<>();
@@ -30,8 +29,6 @@ public class MessagingServer {
     }
 
     public synchronized int createAccount(String username) {
-        int authToken = generateAuthToken();
-        Account account = new Account(username,authToken,new ArrayList<>());
         for (Account acc : accounts) {
             if (acc.getUsername().equals(username)) {
                 return -1;
@@ -41,30 +38,17 @@ public class MessagingServer {
             return -2;
         }
 
-        accounts.add(account);
-
+        int authToken = generateAuthToken();
+        accounts.add(new Account(username, authToken, new ArrayList<>()));
         return authToken;
     }
 
     private int generateAuthToken() {
-        List<Integer> digits = new ArrayList<>();
-        for(int i = 0; i < 10; i++){
-            digits.add(i);
-        }
-        String randomNumber = "";
-        boolean exists = true;
-        while(exists){
-
-            Collections.shuffle(digits);
-
-            for(int i = 0; i < 4; i++){
-                randomNumber += digits.get(i).toString();
-            }
-            if (!(authTokens.contains(randomNumber) || (randomNumber.charAt(0) == '0'))){
-                exists = false;
-            }
-        }
-        return Integer.parseInt(randomNumber);
+        int authToken;
+        do {
+            authToken = ThreadLocalRandom.current().nextInt(1000, 10000);
+        } while (checkIfAccountExists(authToken) != null);
+        return authToken;
     }
 
     public synchronized String showAccounts(int authToken) {

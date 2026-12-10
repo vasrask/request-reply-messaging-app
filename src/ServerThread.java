@@ -1,9 +1,8 @@
-import java.io.BufferedReader;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.PrintWriter;
 import java.net.Socket;
-import java.util.ArrayList;
 
 public class ServerThread extends Thread {
     private final Socket clientSocket;
@@ -16,85 +15,83 @@ public class ServerThread extends Thread {
 
     @Override
     public void run() {
-        try (
-                BufferedReader reader = new BufferedReader(new InputStreamReader(clientSocket.getInputStream()));
-                PrintWriter writer = new PrintWriter(clientSocket.getOutputStream(), true)
-        ) {
-            String request = reader.readLine();
-            String[] parts = request.split(" ");
-            String response = null;
-            int functionId = Integer.parseInt(parts[0]);
-            String username = "";
-            int authToken = 0;
-            ArrayList<String> messageArgs = new ArrayList<>();
-            String messageArg = "";
-            if (parts.length > 3){
-                for (int i = 3; i < parts.length; i++) {
-                    messageArgs.add(parts[i]);
-                }
-                messageArg = String.join(" ",messageArgs);
-            }
-            if (functionId == 1){
-                username = parts[1];
-            }
-            else{
-                authToken = Integer.parseInt(parts[1]);
+        try (Socket socket = clientSocket;
+             DataInputStream input = new DataInputStream(socket.getInputStream());
+             DataOutputStream output = new DataOutputStream(socket.getOutputStream())) {
+            Protocol.Request request = Protocol.readRequest(input);
+            if (request == null) {
+                return;
             }
 
-            switch (functionId) {
-                case 1:
-                    response = Integer.toString(handleCreateAccount(username));
-                    writer.write(response);
-                    break;
-                case 2:
-                    response = handleShowAccounts(authToken);
-                    writer.write(response);
-                    break;
-                case 3:
-                    response = handleSendMessage(authToken, parts[2], messageArg);
-                    writer.write(response);
-                    break;
-                case 4:
-                    response = handleShowInbox(authToken);
-                    writer.write(response);
-                    break;
-                case 5:
-                    response = handleReadMessage(authToken, Integer.parseInt(parts[2]));
-                    writer.write(response);
-                    break;
-                case 6:
-                    response = handleDeleteMessage(authToken, Integer.parseInt(parts[2]));
-                    writer.write(response);
-                    break;
-                default:
-                    writer.println("Invalid function ID");
+            try {
+                String response = processRequest(request);
+                Protocol.writeResponse(output, Protocol.MessageType.RESPONSE,
+                        request.getRequestId(), response);
+            } catch (IllegalArgumentException e) {
+                Protocol.writeResponse(output, Protocol.MessageType.ERROR,
+                        request.getRequestId(), e.getMessage());
             }
+        } catch (EOFException e) {
+            System.err.println("Client disconnected during a protocol message");
         } catch (IOException e) {
-            e.printStackTrace();
+            System.err.println("Client connection error: " + e.getMessage());
         }
     }
 
-    private int handleCreateAccount(String username) {
-        return server.createAccount(username);
+    private String processRequest(Protocol.Request request) {
+        String[] arguments = request.getArguments();
+        int operationId = request.getOperationId();
+        int expectedArguments;
+        switch (operationId) {
+            case 1:
+            case 2:
+            case 4:
+                expectedArguments = 1;
+                break;
+            case 3:
+                expectedArguments = 3;
+                break;
+            case 5:
+            case 6:
+                expectedArguments = 2;
+                break;
+            default:
+                throw new IllegalArgumentException("Invalid function ID");
+        }
+        if (arguments.length != expectedArguments) {
+            throw new IllegalArgumentException("Invalid number of arguments for function " + operationId);
+        }
+
+        try {
+            switch (operationId) {
+                case 1:
+                    return Integer.toString(server.createAccount(arguments[0]));
+                case 2:
+                    return server.showAccounts(parseInteger(arguments[0], "auth token"));
+                case 3:
+                    return server.sendMessage(parseInteger(arguments[0], "auth token"),
+                            arguments[1], arguments[2]);
+                case 4:
+                    return server.showInbox(parseInteger(arguments[0], "auth token"));
+                case 5:
+                    return server.readMessage(parseInteger(arguments[0], "auth token"),
+                            parseInteger(arguments[1], "message ID"));
+                case 6:
+                    return server.deleteMessage(parseInteger(arguments[0], "auth token"),
+                            parseInteger(arguments[1], "message ID"));
+                default:
+                    throw new IllegalArgumentException("Invalid function ID");
+            }
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Invalid numeric argument");
+        }
     }
 
-    private String handleShowAccounts(int authToken) {
-        return server.showAccounts(authToken);
-    }
-
-    private String handleSendMessage(int authToken, String recipient, String messageBody) {
-        return server.sendMessage(authToken, recipient, messageBody);
-    }
-
-    private String handleShowInbox(int authToken) {
-        return server.showInbox(authToken);
-    }
-
-    private String handleReadMessage(int authToken, int messageId) {
-        return server.readMessage(authToken, messageId);
-    }
-
-    private String handleDeleteMessage(int authToken, int messageId) {
-        return server.deleteMessage(authToken, messageId);
+    private int parseInteger(String value, String fieldName) {
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Invalid " + fieldName);
+        }
     }
 }

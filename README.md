@@ -73,6 +73,8 @@ The server maintains an in-memory mapping between tokens and user accounts.
 - All data (accounts, messages) exist only during runtime — no files are used.
 - The server supports multiple concurrent clients via threads.
 - Connections follow a request–reply pattern (one request per connection).
+- Each wire frame starts with a 4-byte big-endian frame length (excluding the prefix), followed by a 1-byte protocol version, 1-byte message type (`REQUEST`, `RESPONSE`, or `ERROR`), and 8-byte request ID. A request then carries a 4-byte operation ID, a 4-byte argument count, and arguments encoded as a 4-byte UTF-8 byte length plus bytes; a response or error carries one string encoded the same way. This preserves spaces and line breaks in message bodies.
+- Frames are limited to 1 MiB. Unsupported versions, malformed frames, invalid operation IDs, incorrect argument counts, and invalid numeric arguments are rejected; the server returns a structured `ERROR` response for invalid requests and closes malformed or truncated connections.
 
 ## Author
 Vasiliki Raskopoulou
