@@ -28,8 +28,12 @@ public class ServerThread implements Runnable {
                 Protocol.writeResponse(output, Protocol.MessageType.RESPONSE,
                         request.getRequestId(), response);
             } catch (IllegalArgumentException e) {
-                Protocol.writeResponse(output, Protocol.MessageType.ERROR,
-                        request.getRequestId(), e.getMessage());
+                try {
+                    Protocol.writeResponse(output, Protocol.MessageType.ERROR,
+                            request.getRequestId(), e.getMessage());
+                } catch (IOException writeError) {
+                    System.err.println("Could not send error response: " + writeError.getMessage());
+                }
             }
         } catch (EOFException e) {
             System.err.println("Client disconnected during a protocol message");

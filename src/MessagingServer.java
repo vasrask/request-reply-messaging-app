@@ -1,35 +1,44 @@
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketException;
 import java.util.*;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class MessagingServer {
     private static final int MAX_CLIENT_THREADS = 10;
     private static final int MAX_QUEUED_CLIENTS = 100;
 
     private final ArrayList<Account> accounts;
+    private volatile boolean running;
+    private volatile ServerSocket serverSocket;
+    private volatile ThreadPoolExecutor clientPool;
+    private final Set<Socket> activeClientSockets = ConcurrentHashMap.newKeySet();
 
     public MessagingServer(int port) {
         this.accounts = new ArrayList<>();
     }
 
     public void start(int portNumber) {
-        ThreadPoolExecutor clientPool = new ThreadPoolExecutor(
+        clientPool = new ThreadPoolExecutor(
                 MAX_CLIENT_THREADS,
                 MAX_CLIENT_THREADS,
                 0L,
                 TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(MAX_QUEUED_CLIENTS));
-        try (ServerSocket serverSocket = new ServerSocket(portNumber)) {
+        running = true;
+        try (ServerSocket listeningSocket = new ServerSocket(portNumber)) {
+            serverSocket = listeningSocket;
             System.out.println("Server is listening on port " + portNumber);
 
-            while (true) {
-                Socket clientSocket = serverSocket.accept();
+            while (running) {
+                Socket clientSocket = listeningSocket.accept();
+                activeClientSockets.add(clientSocket);
                 System.out.println("Accepted connection from " + clientSocket.getInetAddress());
 
                 try {
@@ -43,13 +52,48 @@ public class MessagingServer {
                         System.err.println("Could not close rejected client connection: "
                                 + closeError.getMessage());
                     }
+                    activeClientSockets.remove(clientSocket);
                 }
             }
+        } catch (SocketException e) {
+            if (running) {
+                System.err.println("Server socket failure: " + e.getMessage());
+            }
         } catch (IOException e) {
-            e.printStackTrace();
+            System.err.println("Server failed: " + e.getMessage());
         } finally {
+            running = false;
+            closeActiveConnections();
             clientPool.shutdownNow();
         }
+    }
+
+    public void shutdown() {
+        running = false;
+        ServerSocket listeningSocket = serverSocket;
+        if (listeningSocket != null) {
+            try {
+                listeningSocket.close();
+            } catch (IOException e) {
+                System.err.println("Could not close server socket: " + e.getMessage());
+            }
+        }
+        closeActiveConnections();
+        ThreadPoolExecutor pool = clientPool;
+        if (pool != null) {
+            pool.shutdownNow();
+        }
+    }
+
+    private void closeActiveConnections() {
+        for (Socket socket : activeClientSockets) {
+            try {
+                socket.close();
+            } catch (IOException e) {
+                System.err.println("Could not close client connection: " + e.getMessage());
+            }
+        }
+        activeClientSockets.clear();
     }
 
     public synchronized int createAccount(String username) {

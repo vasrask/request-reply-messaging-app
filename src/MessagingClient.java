@@ -2,24 +2,47 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.net.InetSocketAddress;
 import java.util.concurrent.atomic.AtomicLong;
 
 public class MessagingClient implements AutoCloseable {
     private static final AtomicLong NEXT_REQUEST_ID = new AtomicLong(1);
+    private static final int DEFAULT_TIMEOUT_MILLIS = 10_000;
     private final Socket socket;
     private final DataOutputStream out;
     private final DataInputStream in;
+    private boolean closed;
 
     public MessagingClient(String serverIp, int serverPort) throws IOException {
-        this.socket = new Socket(serverIp, serverPort);
+        this(serverIp, serverPort, DEFAULT_TIMEOUT_MILLIS);
+    }
+
+    public MessagingClient(String serverIp, int serverPort, int timeoutMillis) throws IOException {
+        if (timeoutMillis < 0) {
+            throw new IllegalArgumentException("Timeout cannot be negative");
+        }
+        this.socket = new Socket();
+        this.socket.connect(new InetSocketAddress(serverIp, serverPort), timeoutMillis);
+        this.socket.setSoTimeout(timeoutMillis);
+        this.socket.setTcpNoDelay(true);
+        this.socket.setKeepAlive(true);
         this.out = new DataOutputStream(socket.getOutputStream());
         this.in = new DataInputStream(socket.getInputStream());
     }
 
-    public void runFunction(int functionId, String[] functionArgs) throws IOException {
+    public synchronized void runFunction(int functionId, String[] functionArgs) throws IOException {
+        if (closed || socket.isClosed()) {
+            throw new IOException("Client connection is closed");
+        }
         long requestId = NEXT_REQUEST_ID.getAndIncrement();
         Protocol.writeRequest(out, requestId, functionId, functionArgs);
-        Protocol.Response response = Protocol.readResponse(in);
+        Protocol.Response response;
+        try {
+            response = Protocol.readResponse(in);
+        } catch (SocketTimeoutException e) {
+            throw new SocketTimeoutException("Timed out waiting for server response");
+        }
         if (response.getRequestId() != requestId) {
             throw new IOException("Response request ID does not match");
         }
@@ -30,10 +53,14 @@ public class MessagingClient implements AutoCloseable {
         processResponse(response.getPayload(), functionId);
     }
 
-    private void processResponse(String response, int functionId) {
+    private void processResponse(String response, int functionId) throws IOException {
         switch (functionId) {
             case 1:
-                handleCreateAccountResponse(Integer.parseInt(response));
+                try {
+                    handleCreateAccountResponse(Integer.parseInt(response));
+                } catch (NumberFormatException e) {
+                    throw new IOException("Server returned an invalid create-account response");
+                }
                 break;
             case 2:
                 handleShowAccountsResponse(response);
@@ -118,11 +145,15 @@ public class MessagingClient implements AutoCloseable {
         }
     }
 
-    public void close() {
+    public synchronized void close() throws IOException {
+        if (closed) {
+            return;
+        }
+        closed = true;
         try {
             socket.close();
         } catch (IOException e) {
-            System.err.println("Unable to close connection: " + e.getMessage());
+            throw new IOException("Unable to close connection: " + e.getMessage(), e);
         }
     }
 }

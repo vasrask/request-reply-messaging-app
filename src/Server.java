@@ -4,9 +4,22 @@ public class Server {
             System.out.println("Input should be of the form: java -jar Server.jar <port>");
             System.exit(1);
         }
-        int port = Integer.parseInt(args[0]);
+        int port;
+        try {
+            port = Integer.parseInt(args[0]);
+        } catch (NumberFormatException e) {
+            System.err.println("Server port must be an integer");
+            System.exit(1);
+            return;
+        }
+        if (port < 1 || port > 65535) {
+            System.err.println("Server port must be between 1 and 65535");
+            System.exit(1);
+        }
 
         MessagingServer server = new MessagingServer(port);
+        Runtime.getRuntime().addShutdownHook(new Thread(server::shutdown,
+                "messaging-server-shutdown"));
         server.start(port);
     }
 }

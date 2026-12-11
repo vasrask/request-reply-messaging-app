@@ -176,9 +176,22 @@ public final class Protocol {
         if (data.length > MAX_FRAME_SIZE) {
             throw new IOException("Message exceeds maximum frame size");
         }
-        output.writeInt(data.length);
-        output.write(data);
+        writeIntFully(output, data.length);
+        writeBytesFully(output, data);
         output.flush();
+    }
+
+    private static void writeIntFully(DataOutputStream output, int value) throws IOException {
+        output.write((value >>> 24) & 0xff);
+        output.write((value >>> 16) & 0xff);
+        output.write((value >>> 8) & 0xff);
+        output.write(value & 0xff);
+    }
+
+    private static void writeBytesFully(DataOutputStream output, byte[] data) throws IOException {
+        for (byte value : data) {
+            output.write(value);
+        }
     }
 
     private static byte[] readFrame(DataInputStream input) throws IOException {
@@ -226,8 +239,11 @@ public final class Protocol {
             throw new IOException("Message fields cannot be null");
         }
         byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-        output.writeInt(bytes.length);
-        output.write(bytes);
+        if (bytes.length > MAX_FRAME_SIZE) {
+            throw new IOException("String field exceeds maximum frame size");
+        }
+        writeIntFully(output, bytes.length);
+        writeBytesFully(output, bytes);
     }
 
     private static String readString(DataInputStream input) throws IOException {
@@ -253,7 +269,7 @@ public final class Protocol {
     }
 
     private static void ensureFullyRead(DataInputStream input) throws IOException {
-        if (input.available() != 0) {
+        if (input.read() != -1) {
             throw new IOException("Unexpected trailing frame data");
         }
     }
