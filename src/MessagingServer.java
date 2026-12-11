@@ -2,29 +2,53 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.*;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class MessagingServer {
-    private ArrayList<Account> accounts = new ArrayList<>();
+    private static final int MAX_CLIENT_THREADS = 10;
+    private static final int MAX_QUEUED_CLIENTS = 100;
+
+    private final ArrayList<Account> accounts;
 
     public MessagingServer(int port) {
         this.accounts = new ArrayList<>();
     }
 
     public void start(int portNumber) {
-        try {
-            ServerSocket serverSocket = new ServerSocket(portNumber);
+        ThreadPoolExecutor clientPool = new ThreadPoolExecutor(
+                MAX_CLIENT_THREADS,
+                MAX_CLIENT_THREADS,
+                0L,
+                TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(MAX_QUEUED_CLIENTS));
+        try (ServerSocket serverSocket = new ServerSocket(portNumber)) {
             System.out.println("Server is listening on port " + portNumber);
 
             while (true) {
                 Socket clientSocket = serverSocket.accept();
                 System.out.println("Accepted connection from " + clientSocket.getInetAddress());
 
-                ServerThread serverThread = new ServerThread(clientSocket, this);
-                serverThread.start();
+                try {
+                    clientPool.execute(new ServerThread(clientSocket, this));
+                } catch (RejectedExecutionException e) {
+                    System.err.println("Server is at capacity; rejecting connection from "
+                            + clientSocket.getInetAddress());
+                    try {
+                        clientSocket.close();
+                    } catch (IOException closeError) {
+                        System.err.println("Could not close rejected client connection: "
+                                + closeError.getMessage());
+                    }
+                }
             }
         } catch (IOException e) {
             e.printStackTrace();
+        } finally {
+            clientPool.shutdownNow();
         }
     }
 
@@ -157,7 +181,7 @@ public class MessagingServer {
         return "Message does not exist";
     }
 
-    public Account checkIfAccountExists(int authToken){
+    public synchronized Account checkIfAccountExists(int authToken){
         Account acc = null;
         for (Account account : accounts) {
             if (account.getAuthToken() == authToken) {

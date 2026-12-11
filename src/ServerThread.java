@@ -4,7 +4,7 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.net.Socket;
 
-public class ServerThread extends Thread {
+public class ServerThread implements Runnable {
     private final Socket clientSocket;
     private final MessagingServer server;
 

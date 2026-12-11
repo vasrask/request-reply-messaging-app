@@ -23,7 +23,7 @@ Multiple clients can create accounts, send messages to each other, and retrieve 
 | **Account** | Represents a user account. Includes a counter to assign unique message IDs. |
 | **MessagingClient** | Manages client–side socket connection, sends requests, and reads server responses. |
 | **MessagingServer** | Listens for incoming requests, manages all accounts and messages, and handles responses. |
-| **ServerThread** | Handles requests from an individual client socket in a separate thread. |
+| **ServerThread** | Handles requests from an individual client socket in a bounded server thread pool. |
 | **Client** | Main entry point for running the client application. |
 | **Server** | Main entry point for running the server application. |
 
@@ -102,7 +102,8 @@ The server maintains an in-memory mapping between tokens and user accounts.
 
 ## Notes
 - All data (accounts, messages) exist only during runtime — no files are used.
-- The server supports multiple concurrent clients via threads.
+- The server handles up to 10 client requests concurrently using a fixed-size thread pool and queues up to 100 additional connections. Connections beyond that capacity are closed.
+- Account and message operations synchronize access to the server's shared in-memory state.
 - Connections follow a request–reply pattern (one request per connection).
 - Each wire frame starts with a 4-byte big-endian frame length (excluding the prefix), followed by a 1-byte protocol version, 1-byte message type (`REQUEST`, `RESPONSE`, or `ERROR`), and 8-byte request ID. A request then carries a 4-byte operation ID, a 4-byte argument count, and arguments encoded as a 4-byte UTF-8 byte length plus bytes; a response or error carries one string encoded the same way. This preserves spaces and line breaks in message bodies.
 - Frames are limited to 1 MiB. Unsupported versions, malformed frames, invalid operation IDs, incorrect argument counts, and invalid numeric arguments are rejected; the server returns a structured `ERROR` response for invalid requests and closes malformed or truncated connections.
