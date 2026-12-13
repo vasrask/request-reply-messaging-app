@@ -27,18 +27,29 @@ public class ServerThread implements Runnable {
                 String response = processRequest(request);
                 Protocol.writeResponse(output, Protocol.MessageType.RESPONSE,
                         request.getRequestId(), response);
+                AppLog.info("request_completed",
+                        "request_id", request.getRequestId(),
+                        "operation_id", request.getOperationId());
             } catch (IllegalArgumentException e) {
+                AppLog.warning("request_rejected",
+                        "request_id", request.getRequestId(),
+                        "operation_id", request.getOperationId(),
+                        "reason", e.getMessage());
                 try {
                     Protocol.writeResponse(output, Protocol.MessageType.ERROR,
                             request.getRequestId(), e.getMessage());
                 } catch (IOException writeError) {
-                    System.err.println("Could not send error response: " + writeError.getMessage());
+                    AppLog.failure("error_response_write_failed", writeError,
+                            "request_id", request.getRequestId(),
+                            "operation_id", request.getOperationId());
                 }
             }
         } catch (EOFException e) {
-            System.err.println("Client disconnected during a protocol message");
+            AppLog.info("client_disconnected_during_request",
+                    "remote_address", clientSocket.getInetAddress().getHostAddress());
         } catch (IOException e) {
-            System.err.println("Client connection error: " + e.getMessage());
+            AppLog.failure("client_protocol_failed", e,
+                    "remote_address", clientSocket.getInetAddress().getHostAddress());
         }
     }
 

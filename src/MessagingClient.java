@@ -47,7 +47,11 @@ public class MessagingClient implements AutoCloseable {
             throw new IOException("Response request ID does not match");
         }
         if (response.getType() == Protocol.MessageType.ERROR) {
-            System.out.println("Request error: " + response.getPayload());
+            AppLog.warning("server_rejected_request",
+                    "request_id", requestId,
+                    "operation_id", functionId,
+                    "reason", response.getPayload());
+            System.err.println("Request failed: " + response.getPayload());
             return;
         }
         processResponse(response.getPayload(), functionId);

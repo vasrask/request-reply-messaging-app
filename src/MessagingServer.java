@@ -34,37 +34,40 @@ public class MessagingServer {
         running = true;
         try (ServerSocket listeningSocket = new ServerSocket(portNumber)) {
             serverSocket = listeningSocket;
-            System.out.println("Server is listening on port " + portNumber);
+            AppLog.info("server_started", "port", portNumber);
 
             while (running) {
                 Socket clientSocket = listeningSocket.accept();
                 activeClientSockets.add(clientSocket);
-                System.out.println("Accepted connection from " + clientSocket.getInetAddress());
+                AppLog.info("connection_accepted",
+                        "remote_address", clientSocket.getInetAddress().getHostAddress());
 
                 try {
                     clientPool.execute(new ServerThread(clientSocket, this));
                 } catch (RejectedExecutionException e) {
-                    System.err.println("Server is at capacity; rejecting connection from "
-                            + clientSocket.getInetAddress());
+                    AppLog.warning("connection_rejected",
+                            "reason", "server_at_capacity",
+                            "remote_address", clientSocket.getInetAddress().getHostAddress());
                     try {
                         clientSocket.close();
                     } catch (IOException closeError) {
-                        System.err.println("Could not close rejected client connection: "
-                                + closeError.getMessage());
+                        AppLog.failure("rejected_connection_close_failed", closeError,
+                                "remote_address", clientSocket.getInetAddress().getHostAddress());
                     }
                     activeClientSockets.remove(clientSocket);
                 }
             }
         } catch (SocketException e) {
             if (running) {
-                System.err.println("Server socket failure: " + e.getMessage());
+                AppLog.failure("server_socket_failed", e, "port", portNumber);
             }
         } catch (IOException e) {
-            System.err.println("Server failed: " + e.getMessage());
+            AppLog.failure("server_failed", e, "port", portNumber);
         } finally {
             running = false;
             closeActiveConnections();
             clientPool.shutdownNow();
+            AppLog.info("server_stopped", "port", portNumber);
         }
     }
 
@@ -75,7 +78,7 @@ public class MessagingServer {
             try {
                 listeningSocket.close();
             } catch (IOException e) {
-                System.err.println("Could not close server socket: " + e.getMessage());
+                AppLog.failure("server_socket_close_failed", e);
             }
         }
         closeActiveConnections();
@@ -90,7 +93,8 @@ public class MessagingServer {
             try {
                 socket.close();
             } catch (IOException e) {
-                System.err.println("Could not close client connection: " + e.getMessage());
+                AppLog.failure("client_socket_close_failed", e,
+                        "remote_address", socket.getInetAddress().getHostAddress());
             }
         }
         activeClientSockets.clear();

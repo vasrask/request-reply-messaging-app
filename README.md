@@ -31,6 +31,17 @@ Multiple clients can create accounts, send messages to each other, and retrieve 
 
 ## Building and Running the Application
 
+### Running Tests
+
+The tests use only the Java standard library. Compile the application and test sources, then run the test runner:
+
+```
+javac -d out src/*.java tests/*.java
+java -cp out MessagingAppTests
+```
+
+The suite checks protocol frame parsing, concurrent client requests, disconnect recovery, and structured errors for invalid requests.
+
 ### Linux Quick Start
 
 Start the server in one terminal. The port defaults to `5000`:
@@ -44,14 +55,14 @@ In another terminal, run a client. Use `127.0.0.1` when the server is on the sam
 
 ```
 ./scripts/run.sh client <server_ip> <port> <function_id> <arg> [arg...]
-./scripts/run.sh client 127.0.0.1 5000 1 vasrask
+./scripts/run.sh client 127.0.0.1 5000 1 nikolsos
 ```
 
 Example:
 
 ```
 ./scripts/run.sh client 127.0.0.1 5000 1 thens
-./scripts/run.sh client 127.0.0.1 5000 3 <vasrask_token> thens "Hello from Ubuntu"
+./scripts/run.sh client 127.0.0.1 5000 3 <nikolsos_token> thens "Hello from Ubuntu"
 ```
 
 The server runs in the foreground; stop it with `Ctrl+C`. The launcher compiles the source into `out/` before each run. Set `JAVA`, `JAVAC`, or `BUILD_DIR` in the environment to select alternate Java commands or a build directory.
@@ -101,6 +112,7 @@ Each account receives a unique authToken upon creation. This token must be used 
 The server maintains an in-memory mapping between tokens and user accounts.
 
 ## Notes
+- Server and client diagnostics are given through `java.util.logging` as structured JSON events. Entries include event names, relevant request/operation IDs, and exception details. Request validation failures are returned to clients with a specific reason and reported on standard error.
 - All data (accounts, messages) exist only during runtime — no files are used.
 - The server handles up to 10 client requests concurrently using a fixed-size thread pool and queues up to 100 additional connections. Connections beyond that capacity are closed.
 - Account and message operations synchronize access to the server's shared in-memory state.
